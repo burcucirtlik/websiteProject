@@ -19,8 +19,8 @@ const url = (name, label, description) => ({
   ui: {
     validate: (value) => {
       if (!value) return
-      if (!/^(https?:\/\/|mailto:|\/)/.test(value)) {
-        return 'Must start with https://, http://, mailto: or /'
+      if (!/^(https?:\/\/|mailto:|\/(?![\/\\]))/.test(value)) {
+        return 'Must start with https://, http://, mailto: or a single /'
       }
     },
   },
@@ -86,7 +86,17 @@ export default defineConfig({
           text('supportTitle', 'Support: title'),
           longText('supportDescription', 'Support: text'),
           text('supportButtonLabel', 'Support: button text'),
-          url('gofundmeUrl', 'GoFundMe link', 'The campaign link, without /widget at the end.'),
+          {
+            ...url('gofundmeUrl', 'GoFundMe link', 'The campaign link, without /widget at the end.'),
+            ui: {
+              validate: (value) => {
+                if (!value) return
+                if (!/^https:\/\/(www\.)?gofundme\.com\/f\//.test(value)) {
+                  return 'Must be a GoFundMe campaign link: https://www.gofundme.com/f/...'
+                }
+              },
+            },
+          },
 
           // Venue and travel
           text('venueTitle', 'Venue: title'),

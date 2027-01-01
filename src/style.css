@@ -305,8 +305,10 @@ summary:focus-visible {
   transform: translateY(20px) rotate(-0.5deg);
 }
 
-.deck-card img {
+.deck-card img,
+.deck-card video {
   width: 100%;
+  height: auto;
   aspect-ratio: auto;
   max-height: 480px;
   object-fit: cover;
