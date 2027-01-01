@@ -5,7 +5,7 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src https://www.gofundme.com https://www.google.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src https://www.gofundme.com https://www.google.com; connect-src 'self'; font-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests;" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta
       name="description"
@@ -81,10 +81,19 @@
             <div class="hero-gallery" data-parallax="0.1">
               <div class="gallery-deck" data-animate>
                 <figure class="deck-card deck-card-media">
-                  <img
-                    src="/getsitecontrol__convert-video-to-gif__free.gif"
-                    alt="Kunterbunt community juggling together"
-                  />
+                  <video
+                    src="/hero.mp4"
+                    poster="/hero-poster.jpg"
+                    width="600"
+                    height="1068"
+                    autoplay
+                    muted
+                    loop
+                    playsinline
+                    preload="metadata"
+                    aria-label="Kunterbunt community juggling together"
+                    data-hero-video
+                  ></video>
                 </figure>
               </div>
             </div>

@@ -52,15 +52,62 @@ if (parallaxItems.length && !prefersReducedMotion.matches) {
   window.addEventListener('scroll', onScroll, { passive: true })
 }
 
+// The hero clip loops on its own; stop it for people who asked for less motion.
+const heroVideo = document.querySelector('[data-hero-video]')
+const syncHeroVideo = () => {
+  if (!(heroVideo instanceof HTMLVideoElement)) return
+  if (prefersReducedMotion.matches) {
+    heroVideo.pause()
+  } else {
+    heroVideo.play().catch(() => {})
+  }
+}
+syncHeroVideo()
+
 prefersReducedMotion.addEventListener('change', (event) => {
   if (event.matches) {
     revealElements()
   }
+  syncHeroVideo()
 })
 
-const isSafeUrl = (url) =>
-  typeof url === 'string' &&
-  (url.startsWith('https://') || url.startsWith('http://') || url.startsWith('mailto:') || url.startsWith('/'))
+// Content comes from site.json, which editors change in the admin panel.
+// Treat it as untrusted: text is only ever written with textContent, and
+// every link is checked here before it reaches an href or iframe src.
+const safeUrl = (url) => {
+  if (typeof url !== 'string') return null
+  const value = url.trim()
+  if (!value) return null
+  // A path on this site. "//host" and "/\host" are refused: browsers read
+  // them as another website.
+  if (value.startsWith('/')) return /^\/(?![/\\])/.test(value) ? value : null
+  try {
+    const { protocol } = new URL(value)
+    return ['https:', 'http:', 'mailto:'].includes(protocol) ? value : null
+  } catch {
+    return null
+  }
+}
+
+const safeWebUrl = (url) => {
+  const value = safeUrl(url)
+  return value && /^https?:\/\//i.test(value) ? value : null
+}
+
+// The donation iframe may only ever point at GoFundMe's own widget.
+const gofundmeWidgetUrl = (url) => {
+  const value = safeWebUrl(url)
+  if (!value) return null
+  const { protocol, hostname, pathname } = new URL(value)
+  if (protocol !== 'https:' || !['www.gofundme.com', 'gofundme.com'].includes(hostname)) return null
+  const campaign = pathname.replace(/\/+$/, '').replace(/\/widget(\/[a-z]+)?$/, '')
+  if (!campaign.startsWith('/f/')) return null
+  return `https://www.gofundme.com${campaign}/widget/large`
+}
+
+const isEmail = (value) => typeof value === 'string' && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(value.trim())
+
+const asText = (value) => (value === null || value === undefined ? '' : String(value))
 
 /**
  * Splits text by double newlines into paragraphs.
@@ -68,7 +115,7 @@ const isSafeUrl = (url) =>
  * Single newlines within a paragraph are preserved via white-space: pre-line in CSS.
  */
 const formatText = (container, text) => {
-  const paragraphs = text.split(/\n{2,}/)
+  const paragraphs = asText(text).split(/\n{2,}/)
   paragraphs.forEach((para) => {
     const trimmed = para.trim()
     if (!trimmed) return
@@ -90,68 +137,69 @@ const formatText = (container, text) => {
   })
 }
 
+// Only real entries: an empty or half-saved list item must not break the page.
+const listItems = (value) => (Array.isArray(value) ? value.filter((item) => item !== null && item !== undefined) : null)
+
 const applyContent = (content) => {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return
+
   document.querySelectorAll('[data-content]').forEach((element) => {
     const key = element.dataset.content
     if (!key || content[key] === undefined) return
-    element.textContent = content[key]
+    if (typeof content[key] === 'object' && content[key] !== null) return
+    element.textContent = asText(content[key])
 
-    if (key === 'email' && element instanceof HTMLAnchorElement) {
-      element.href = `mailto:${content[key]}`
-    }
     if (key === 'ticketButtonLabel' && element instanceof HTMLAnchorElement) {
-      element.textContent = content[key]
-      if (content.ticketUrl) {
-        element.href = content.ticketUrl
-      }
+      const ticketUrl = safeWebUrl(content.ticketUrl)
+      if (ticketUrl) element.href = ticketUrl
     }
   })
 
   document.querySelectorAll('[data-email-link]').forEach((element) => {
-    if (element instanceof HTMLAnchorElement && content.email) {
-      element.href = `mailto:${content.email}`
+    if (element instanceof HTMLAnchorElement && isEmail(content.email)) {
+      element.href = `mailto:${content.email.trim()}`
     }
   })
 
   document.querySelectorAll('[data-content-link]').forEach((element) => {
     const key = element.dataset.contentLink
-    if (!key || !content[key]) return
+    if (!key) return
 
     if (element instanceof HTMLAnchorElement) {
-      if (!isSafeUrl(content[key])) return
-      element.href = content[key]
+      const href = safeUrl(content[key])
+      if (!href) return
+      if (key === 'gofundmeUrl' && !gofundmeWidgetUrl(href)) return
+      element.href = href
       if (key.startsWith('privacyDocument')) {
         element.removeAttribute('aria-disabled')
         element.setAttribute('target', '_blank')
-        element.setAttribute('rel', 'noreferrer')
+        element.setAttribute('rel', 'noopener noreferrer')
       }
     }
 
     if (element instanceof HTMLIFrameElement) {
-      const url = new URL(element.src)
-      if (key === 'gofundmeUrl') {
-        url.href = `${content[key]}/widget/large`
-      } else {
-        url.href = content[key]
-      }
-      element.src = url.toString()
+      // GoFundMe is the only iframe editors can change; anything else is ignored.
+      const src = key === 'gofundmeUrl' ? gofundmeWidgetUrl(content[key]) : null
+      if (src && element.src !== src) element.src = src
     }
   })
 
   document.querySelectorAll('[data-content-image]').forEach((element) => {
     const key = element.dataset.contentImage
-    if (!key || !content[key] || !(element instanceof HTMLImageElement)) return
-    element.src = content[key]
+    if (!key || !(element instanceof HTMLImageElement)) return
+    const src = safeUrl(content[key])
+    if (src && !src.startsWith('mailto:')) element.src = src
   })
 
   const travelSections = document.querySelector('[data-list="travelSections"]')
-  if (travelSections && Array.isArray(content.travelSections)) {
-    travelSections.innerHTML = ''
-    content.travelSections.forEach((item) => {
+  const travelItems = listItems(content.travelSections)
+  if (travelSections && travelItems) {
+    travelSections.replaceChildren()
+    travelItems.forEach((item) => {
       const details = document.createElement('details')
       details.className = 'travel-option'
       const summary = document.createElement('summary')
-      summary.textContent = item.title
+      summary.textContent = asText(item.title)
       details.appendChild(summary)
       formatText(details, item.description)
       travelSections.appendChild(details)
@@ -159,13 +207,14 @@ const applyContent = (content) => {
   }
 
   const faqList = document.querySelector('[data-list="faqs"]')
-  if (faqList && Array.isArray(content.faqs)) {
-    faqList.innerHTML = ''
-    content.faqs.forEach((item, index) => {
+  const faqItems = listItems(content.faqs)
+  if (faqList && faqItems) {
+    faqList.replaceChildren()
+    faqItems.forEach((item, index) => {
       const details = document.createElement('details')
       if (index === 0) details.open = true
       const summary = document.createElement('summary')
-      summary.textContent = item.question
+      summary.textContent = asText(item.question)
       details.appendChild(summary)
       formatText(details, item.answer)
       faqList.appendChild(details)
@@ -173,12 +222,13 @@ const applyContent = (content) => {
   }
 
   const partnersList = document.querySelector('[data-list="partners"]')
-  if (partnersList && Array.isArray(content.partners)) {
-    partnersList.innerHTML = ''
-    content.partners.forEach((partner) => {
+  const partnerItems = listItems(content.partners)
+  if (partnersList && partnerItems) {
+    partnersList.replaceChildren()
+    partnerItems.forEach((partner) => {
       const div = document.createElement('div')
       div.className = 'sponsor'
-      div.textContent = partner
+      div.textContent = asText(partner)
       partnersList.appendChild(div)
     })
   }
